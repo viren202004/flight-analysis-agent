@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Metric Definitions</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .memo { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 12px; padding: 14px 18px; }
+  .memo p { margin: 4px 0; font-size: 14.5px; }
+  .memo .from { font-size: 12.5px; color: var(--muted); }
+  .toc { display: flex; flex-wrap: wrap; gap: 6px; }
+  .toc a { font-size: 13px; text-decoration: none; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 8px; padding: 4px 10px; }
+  .toc a.pass { border-left-color: var(--ok); } .toc a.fail { border-left-color: var(--bad); }
+  .toc a b { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .runpick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
+  .def { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; scroll-margin-top: 12px; }
+  .def:target { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .def.fail { border-top: 4px solid var(--bad); } .def.pass { border-top: 4px solid var(--ok); }
+  .def h3 { margin: 0; font-size: 19px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .def h3 .tag { font-family: var(--mono); font-size: 12px; color: var(--accent); background: var(--accent-soft); padding: 1px 8px; border-radius: 999px; font-weight: 600; }
+  .cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; margin-top: 10px; }
+  @media (max-width: 820px) { .cols { grid-template-columns: 1fr; } }
+  .rules p { margin: 0 0 6px; font-size: 14.5px; }
+  .eval { background: var(--soft); border-radius: 10px; padding: 10px 12px; font-size: 13.5px; }
+  .eval .qq { font-weight: 600; margin-bottom: 6px; }
+  .eval .pair { display: flex; gap: 22px; flex-wrap: wrap; align-items: end; }
+  .eval .val { font-family: var(--mono); font-size: 15px; font-weight: 700; }
+  .explore { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+  .explore h4 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .tog { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 4px 10px; align-items: center; margin-bottom: 6px; font-size: 13.5px; }
+  @media (max-width: 600px) { .tog { grid-template-columns: 1fr; } }
+  .result { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 10px 0 6px; }
+  .result .num { font-size: 26px; font-weight: 750; font-variant-numeric: tabular-nums; }
+  .viz { margin-top: 8px; }
+  .viz svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .viz text { font-size: 12px; fill: var(--ink); }
+  .viz .m { fill: var(--muted); }
+  .viz .out { fill: var(--line); }
+  .viz .acc { fill: var(--accent); } .viz .can { fill: var(--cancel); } .viz .ok { fill: var(--ok); } .viz .bad { fill: var(--bad); } .viz .wrn { fill: var(--warn); }
+  table.cmp { border-collapse: collapse; width: 100%; font-size: 13.5px; margin-top: 8px; }
+  table.cmp th { text-align: left; color: var(--muted); font-weight: 500; font-size: 12.5px; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+  table.cmp td { padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  table.cmp tr.diff td { background: var(--bad-soft); }
+  table.cmp td.v { font-family: var(--mono); font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar-top">
+    <h1>Metric definitions</h1>
+    <nav class="pages"><a href="index.html">Eval runs</a><a href="data.html">Data tour</a><a class="cur" href="definitions.html">Metric definitions</a></nav>
+  </div>
+  <p>How the data team defines every number, which eval question each definition decides, and how the number changes when you read a definition differently.</p>
+</header>
+<main>
+  <section class="memo">
+    <div class="from">From: Data team lead · To: Analysts and the analyst agent</div>
+    <p>These are the definitions we use in every report to the product team. If a number doesn’t follow them, it won’t match our dashboards and we can’t put it in front of students.</p>
+    <p class="small">Each card below shows a definition, the eval question it decides and your agent’s answer. Flip the switches to try other ways of reading the definition, and watch the number change. When a reading reproduces your agent’s wrong answer, you’ve found the rule it followed.</p>
+  </section>
+  <section>
+    <div class="runpick" id="runpick"></div>
+  </section>
+  <nav class="toc" id="toc" aria-label="Definitions"></nav>
+  <div id="cards" style="display:grid;gap:18px"></div>
+  <div class="next"><a href="index.html">Back to the eval runs →</a></div>
+</main>
+<script src="common.js"></script>
+<script src="guide-data.js"></script>
+<script>
+  const G = unpack(window.GUIDE);
+  const CARDS = G.cards;
+  let SCORES = [], run = null, chosen = false;
+  const q = new URLSearchParams(location.search);
+  if (q.has("run")) { run = Number(q.get("run")); chosen = true; }
+
+  // Toggle state per card, starting from the team's definition.
+  const keyOf = (c, st) => (c.order || c.toggles.map((t) => t.key)).map((k) => st[k]).join("");
+  function combos(c) {
+    let out = [{}];
+    for (const t of c.toggles) out = out.flatMap((s) => t.options.map(([v]) => ({ ...s, [t.key]: v })));
+    return out;
+  }
+  const TEAM = {}, STATE = {};
+  for (const c of CARDS) { TEAM[c.id] = combos(c).find((s) => keyOf(c, s) === c.team); STATE[c.id] = { ...TEAM[c.id] }; }
+
+  const fmt = (c, v) => (c.format === "int" ? num(v) : c.format === "pct" ? v.toFixed(2) + "%" : c.format === "min" ? v.toFixed(2) + " minutes" : String(v));
+  const toNum = (s) => { const n = parseFloat(String(s).replace(/[,%\s]/g, "")); return Number.isFinite(n) ? n : null; };
+  const normT = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  function matches(c, v, got) {
+    if (got === null || got === undefined) return false;
+    if (c.format === "text") { const a = normT(got), b = normT(v); return !!a && !!b && (a.includes(b) || b.includes(a)); }
+    const n = toNum(got); return n !== null && Math.abs(n - v) <= (c.format === "int" ? 0 : 0.02);
+  }
+  const resultOf = (id) => (SCORES[run] ? SCORES[run].results.find((r) => r.id === id) : null);
+
+  // ---------- visuals ----------
+  const W = 960;
+  function vizSegments(c, st) {
+    const s = c.visual.segments, parts = [["completed", "Completed", "acc", true], ["cancelled", "Cancelled", "can", st.canc === "0"], ["diverted", "Diverted", "wrn", st.div === "0"], ["duplicates", "Duplicate copies", "m", st.dedup === "0"]];
+    const total = Object.values(s).reduce((a, b) => a + b, 0);
+    let x = 0;
+    const bars = parts.map(([k, l, cls, on]) => { const w = Math.max(3, (s[k] / total) * W); const r = `<rect x="${x}" y="0" width="${w - 1}" height="34" class="${on ? cls : "out"}"></rect>`; x += w; return r; }).join("");
+    const legend = parts.map(([k, l, cls, on], i) => `<g transform="translate(${i * 235},58)"><rect width="10" height="10" y="-9" class="${on ? cls : "out"}"></rect><text x="15">${l}: ${num(s[k])}${on ? "" : " (left out)"}</text></g>`).join("");
+    return `<svg viewBox="0 -4 ${W} 70">${bars}${legend}</svg><p class="small">Every row dated November 30, 2025. Colored parts are counted with these choices; grey parts are left out.</p>`;
+  }
+  function vizBlanks(c, st) {
+    const v = c.visual, team = c.values["0"], now = c.values[st.drop];
+    const w1 = (v.cancelled / v.blank) * W;
+    const bar = `<svg viewBox="0 -4 ${W} 64"><rect x="0" y="0" width="${w1 - 1}" height="30" class="can"></rect><rect x="${w1}" y="0" width="${W - w1}" height="30" class="wrn"></rect>
+      <text y="50">${num(v.cancelled)} cancelled flights</text><text x="${W}" y="50" text-anchor="end">${num(v.diverted)} diverted</text></svg>
+      <p class="small">All ${num(v.blank)} blank arrival delays (after removing duplicates) belong to flights that were cancelled or diverted. None are missing data.</p>`;
+    const qs = { q1: "Completed flights on Nov 30", q2: "On-time rate", q3: "Worst airline for cancellations", q4: "Average arrival delay", q5: "Busiest airport" };
+    const rows = Object.keys(qs).map((k) => `<tr class="${team[k] !== now[k] ? "diff" : ""}"><td><b class="mono">${k}</b> ${qs[k]}</td><td class="v">${esc(team[k])}</td><td class="v">${esc(now[k])}</td></tr>`).join("");
+    return bar + `<table class="cmp"><tr><th>Eval question</th><th>Team definition</th><th>With this reading</th></tr>${rows}</table>`;
+  }
+  function vizOntime(c, st) {
+    const s = c.visual.segments, total = s.ontime + s.late + s.cancelled + s.diverted;
+    const inDen = (k) => st.den === "all" || k === "ontime" || k === "late";
+    const parts = [["ontime", "On time", "ok"], ["late", "Late (15+ min)", "bad"], ["cancelled", "Cancelled", "can"], ["diverted", "Diverted", "wrn"]];
+    let x = 0;
+    const bars = parts.map(([k, l, cls]) => { const w = Math.max(3, (s[k] / total) * W); const r = `<rect x="${x}" y="22" width="${w - 1}" height="34" class="${inDen(k) ? cls : "out"}"></rect>`; x += w; return r; }).join("");
+    const denW = st.den === "all" ? W : ((s.ontime + s.late) / total) * W;
+    const legend = parts.map(([k, l, cls], i) => `<g transform="translate(${i * 235},84)"><rect width="10" height="10" y="-9" class="${inDen(k) ? cls : "out"}"></rect><text x="15">${l}: ${num(s[k])}</text></g>`).join("");
+    return `<svg viewBox="0 -4 ${W} 96"><path d="M0,14 v-6 h${denW - 1} v6" fill="none" stroke="var(--accent)" stroke-width="1.5"></path><text x="0" y="2" class="m">Divided by: ${st.den === "all" ? "all scheduled flights" : "completed flights only"}</text>${bars}${legend}</svg>
+      <p class="small">Green is the on-time count on top of the fraction. Grey flights drop out of the bottom too.</p>`;
+  }
+  function vizBars(c, st) {
+    const rows = c.visual.bars[keyOf(c, st)], unit = c.visual.unit[st.meas], max = Math.max(...rows.map((r) => r[1]), 1);
+    const rh = 21, lw = 170;
+    const bars = rows.map(([n, v], i) => `<text x="${lw - 8}" y="${i * rh + 14}" text-anchor="end" class="m">${esc(n)}</text>
+      <rect x="${lw}" y="${i * rh + 2}" width="${Math.max(1, (v / max) * (W - lw - 70))}" height="15" class="${i === 0 && v > 0 ? "can" : "acc"}" opacity="${i === 0 && v > 0 ? 1 : 0.55}"></rect>
+      <text x="${lw + Math.max(1, (v / max) * (W - lw - 70)) + 6}" y="${i * rh + 14}">${unit === "%" ? v.toFixed(2) + "%" : num(v)}</text>`).join("");
+    return `<svg viewBox="0 0 ${W} ${rows.length * rh + 4}">${bars}</svg>`;
+  }
+  function vizHist(c, st) {
+    const b = c.visual.bins, max = Math.max(...b.map((x) => x[1])), bw = W / b.length, h = 150;
+    const bars = b.map(([l, n, early], i) => `<rect x="${i * bw + 2}" y="${h - (n / max) * h}" width="${bw - 4}" height="${(n / max) * h}" class="${early ? "ok" : "acc"}" opacity="${early && st.early === "zero" ? 0.35 : 1}"></rect>
+      <text x="${i * bw + bw / 2}" y="${h - (n / max) * h - 4}" text-anchor="middle" class="m">${num(n)}</text><text x="${i * bw + bw / 2}" y="${h + 15}" text-anchor="middle">${l}</text>`).join("");
+    return `<svg viewBox="0 -14 ${W} ${h + 36}">${bars}</svg><p class="small">Completed flights by arrival delay in minutes. ${num(c.visual.early)} of ${num(c.visual.completed)} landed early (the first four bars). ${st.early === "zero" ? "Counting them as 0 (the faded bars) means they can’t pull the average down." : "Counting their negative minutes pulls the average down, as if an early flight cancelled out a late one."}</p>`;
+  }
+  function vizAirports(c, st) {
+    const rows = c.visual.bars[keyOf(c, st)], max = Math.max(...rows.map((r) => r[1] + r[2])), rh = 26, lw = 50, bw = W - lw - 120;
+    const bars = rows.map(([o, fl, cx], i) => { const w1 = (fl / max) * bw, w2 = (cx / max) * bw, inc = st.inc === "1";
+      return `<text x="${lw - 8}" y="${i * rh + 15}" text-anchor="end" style="font-weight:700">${o}</text><rect x="${lw}" y="${i * rh + 3}" width="${w1}" height="16" class="acc" opacity="${i === 0 ? 1 : 0.6}"></rect>
+      <rect x="${lw + w1}" y="${i * rh + 3}" width="${w2}" height="16" class="${inc ? "can" : "out"}"></rect><text x="${lw + w1 + w2 + 6}" y="${i * rh + 15}">${num(inc ? fl + cx : fl)}${cx ? `<tspan class="m"> (${num(cx)} cancelled${inc ? "" : ", not counted"})</tspan>` : ""}</text>`; }).join("");
+    return `<svg viewBox="0 0 ${W} ${rows.length * rh + 4}">${bars}</svg><p class="small">Departures by airport over the five days. Red is cancelled departures, most of them at O’Hare during Saturday’s snowstorm. <a class="open" href="data.html">See it on the map →</a></p>`;
+  }
+  function vizRoutes(c, st) {
+    const pts = c.visual.points, min = Number(st.min), h = 250, lw = 40, pw = W - lw - 10;
+    const lx = (n) => lw + (Math.log10(n) / Math.log10(700)) * pw, ly = (d) => h - (Math.sqrt(Math.min(d, 1300)) / Math.sqrt(1300)) * h;
+    const tops = new Set(c.visual.tops[st.min].map((t) => t[0]));
+    const shade = min > 1 ? `<rect x="${lw}" y="0" width="${lx(min) - lw}" height="${h}" fill="var(--soft)"></rect><text x="${lw + 4}" y="12" class="m">Not ranked: under ${min} flights</text>` : "";
+    const dots = pts.map(([n, d]) => `<circle cx="${lx(n)}" cy="${ly(d)}" r="1.8" class="${n >= min ? "acc" : "out"}" opacity="${n >= min ? 0.35 : 0.8}"></circle>`).join("");
+    const topDots = c.visual.tops[st.min].map(([r, n, d], i) => `<circle cx="${lx(n)}" cy="${ly(d)}" r="${i ? 3.5 : 5}" class="can"></circle>${i === 0 ? `<text x="${lx(n) + 8}" y="${ly(d) + 4}" style="font-weight:700">${r}</text>` : ""}`).join("");
+    const ax = [1, 10, 50, 100, 500].map((n) => `<line x1="${lx(n)}" x2="${lx(n)}" y1="${h}" y2="${h + 4}" stroke="var(--muted)"></line><text x="${lx(n)}" y="${h + 16}" text-anchor="middle" class="m">${n}</text>`).join("");
+    const ay = [0, 15, 60, 240, 1000].map((d) => `<text x="${lw - 6}" y="${ly(d) + 4}" text-anchor="end" class="m">${d}</text>`).join("");
+    const list = c.visual.tops[st.min].map(([r, n, d], i) => `<tr><td>${i + 1}. <b class="mono">${r}</b></td><td>${num(n)} flights</td><td class="v">${d.toFixed(1)} min</td></tr>`).join("");
+    return `<svg viewBox="0 0 ${W} ${h + 34}">${shade}<line x1="${lw}" x2="${W}" y1="${h}" y2="${h}" stroke="var(--line)"></line>${dots}${topDots}${ax}${ay}
+      <text x="${W}" y="${h + 30}" text-anchor="end" class="m">Completed flights on the route (log scale) →</text><text x="${W}" y="-6" text-anchor="end" class="m">↑ Average arrival delay, minutes (early counted as 0)</text></svg>
+      <table class="cmp"><tr><th>Worst routes with these choices</th><th>Flights</th><th>Average delay</th></tr>${list}</table>`;
+  }
+  const VIZ = { segments: vizSegments, blanks: vizBlanks, ontime: vizOntime, bars: vizBars, hist: vizHist, airports: vizAirports, routes: vizRoutes };
+
+  // ---------- cards ----------
+  function evalPanel(c) {
+    const ids = c.decides || [c.id];
+    if (c.decides) {
+      return `<div class="eval"><div class="qq">Decides ${ids.map((i) => `<a class="open" href="#${i}">${i}</a>`).join(", ")}</div>
+        ${ids.map((i) => { const r = resultOf(i); return r ? `<div>${i}: ${r.pass ? '<span class="chip ok">Correct</span>' : '<span class="chip bad">Wrong</span>'} <span class="small">agent said</span> <b class="mono">${esc(r.got ?? "no answer")}</b></div>` : ""; }).join("")}
+        <p class="small" style="margin:6px 0 0">This rule has no eval question of its own. You see it in the questions it decides.</p></div>`;
+    }
+    const r = resultOf(c.id), R = SCORES[run];
+    const team = c.values[c.team];
+    return `<div class="eval"><div class="qq">${esc(r ? r.question : "")}</div>
+      <div class="pair"><div><span class="small">Expected</span><div class="val">${esc(r ? r.expected : fmt(c, team))}</div></div>
+      ${r ? `<div><span class="small">Agent said in “${esc(R.label)}”</span><div class="val">${esc(r.got ?? "no answer")}</div></div>
+      <div>${r.regression ? '<span class="chip bad">Regression</span>' : r.pass ? '<span class="chip ok">Correct</span>' : '<span class="chip bad">Wrong</span>'}</div>` : '<div class="small">Run the evals to see your agent’s answer here.</div>'}</div>
+      ${r && !R.seeded ? `<p style="margin:8px 0 0"><a class="open" href="index.html?run=${run}#${c.id}">See the queries the agent ran →</a></p>` : ""}</div>`;
+  }
+  function explore(c) {
+    const st = STATE[c.id], key = keyOf(c, st), v = c.values[key];
+    const isTeam = key === c.team;
+    let badges = isTeam ? '<span class="chip ok">The team’s definition</span>' : '<span class="chip">Not the team’s definition</span>';
+    const r = resultOf(c.id);
+    if (c.format !== "table" && r && !r.pass && matches(c, v, r.got)) badges += ` <span class="chip warn">Matches your agent’s wrong answer</span>`;
+    const togs = c.toggles.map((t) => `<div class="tog"><span>${t.label}</span><div class="seg">${t.options.map(([val, l]) => `<button data-c="${c.id}" data-k="${t.key}" data-v="${val}" class="${st[t.key] === val ? "sel" : ""}">${l}</button>`).join("")}</div></div>`).join("");
+    const result = c.format === "table" ? `<div class="result">${badges}</div>` : `<div class="result"><span class="small">With these choices</span><span class="num">${esc(fmt(c, v))}</span>${badges}</div>`;
+    return `<div class="explore"><h4>Try another reading</h4>${togs}${result}<div class="viz">${VIZ[c.visual.type](c, st)}</div></div>`;
+  }
+  function cardHtml(c) {
+    const r = !c.decides && resultOf(c.id);
+    const cls = r ? (r.pass ? "pass" : "fail") : c.decides && c.decides.some((i) => { const x = resultOf(i); return x && !x.pass; }) ? "fail" : "";
+    return `<article class="def ${cls}" id="${c.id}"><h3>${esc(c.title)}<span class="tag">${c.decides ? "Decides " + c.decides.join(", ") : "Eval " + c.id}</span></h3>
+      <div class="cols"><div class="rules">${c.rules.map((x) => `<p>${inline(esc(x))}</p>`).join("")}</div>${evalPanel(c)}</div>${explore(c)}</article>`;
+  }
+
+  function render() {
+    document.getElementById("runpick").innerHTML = SCORES.length
+      ? "Show your agent’s answers from: " + SCORES.map((s, i) => `<span class="seg"><button class="${i === run ? "sel" : ""}" data-run="${i}">${esc(s.label)} · ${s.passed}/${s.total}</button></span>`).join(" ")
+      : "Run the evals to see your agent’s answers next to each definition.";
+    document.getElementById("toc").innerHTML = CARDS.map((c) => {
+      const r = !c.decides && resultOf(c.id);
+      return `<a href="#${c.id}" class="${r ? (r.pass ? "pass" : "fail") : ""}">${esc(c.title)} <b>${c.decides ? c.decides.join(" ") : c.id}</b></a>`;
+    }).join("");
+    document.getElementById("cards").innerHTML = CARDS.map(cardHtml).join("");
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.run !== undefined) { run = Number(b.dataset.run); chosen = true; history.replaceState(null, "", `?run=${run}${location.hash}`); render(); return; }
+    if (b.dataset.c) {
+      const y = b.getBoundingClientRect().top;
+      STATE[b.dataset.c][b.dataset.k] = b.dataset.v; render();
+      const nb = document.querySelector(`button[data-c="${b.dataset.c}"][data-k="${b.dataset.k}"][data-v="${b.dataset.v}"]`);
+      if (nb) window.scrollBy(0, nb.getBoundingClientRect().top - y); // keep the switch under the pointer
+    }
+  });
+
+  let jumped = false;
+  function poll() {
+    load("score-data.js", "SCORES", (v) => {
+      SCORES = unpack(v) || [];
+      if (!chosen || run >= SCORES.length) run = SCORES.length ? SCORES.length - 1 : null;
+      render();
+      if (!jumped && location.hash) { const el = document.getElementById(location.hash.slice(1)); if (el) el.scrollIntoView(); jumped = true; }
+    });
+  }
+  render();
+  poll();
+  setInterval(poll, 2000);
+</script>
+</body>
+</html>

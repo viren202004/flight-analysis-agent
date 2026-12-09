@@ -1,0 +1,1 @@
+SELECT origin, COUNT(*) AS scheduled_departures FROM (SELECT DISTINCT * FROM flights) WHERE flight_date BETWEEN '2025-11-26' AND '2025-11-30' GROUP BY origin ORDER BY scheduled_departures DESC LIMIT 5;

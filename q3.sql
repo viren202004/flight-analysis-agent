@@ -1,0 +1,1 @@
+SELECT a.airline_name, SUM(f.cancelled) AS cancellations, COUNT(*) AS scheduled, ROUND(100.0 * SUM(f.cancelled) / COUNT(*), 2) AS cancel_rate_pct FROM (SELECT DISTINCT * FROM flights) f JOIN airlines a ON a.airline_code = f.airline_code WHERE f.flight_date BETWEEN '2025-11-26' AND '2025-11-30' GROUP BY a.airline_name ORDER BY cancel_rate_pct DESC LIMIT 5;

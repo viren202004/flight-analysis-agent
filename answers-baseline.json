@@ -1,0 +1,26 @@
+{
+  "q1": {
+    "answer": "20700",
+    "sql": "SELECT COUNT(*) AS completed_flights FROM (SELECT DISTINCT * FROM flights) WHERE arr_delay IS NOT NULL AND cancelled = 0 AND diverted = 0 AND flight_date = '2025-11-30';\n"
+  },
+  "q2": {
+    "answer": "73.03%",
+    "sql": "SELECT ROUND(100.0 * SUM(arr_delay < 15) / COUNT(*), 2) AS on_time_pct FROM (SELECT DISTINCT * FROM flights) WHERE arr_delay IS NOT NULL AND flight_date BETWEEN '2025-11-26' AND '2025-11-30';\n"
+  },
+  "q3": {
+    "answer": "Alaska Airlines",
+    "sql": "SELECT a.airline_name, SUM(f.cancelled) AS cancellations FROM (SELECT DISTINCT * FROM flights) f JOIN airlines a ON a.airline_code=f.airline_code WHERE f.arr_delay IS NOT NULL AND f.flight_date BETWEEN '2025-11-26' AND '2025-11-30' GROUP BY a.airline_name ORDER BY cancellations DESC, a.airline_name LIMIT 5;\n"
+  },
+  "q4": {
+    "answer": "14.91",
+    "sql": "SELECT ROUND(AVG(arr_delay), 2) AS avg_arr_delay FROM (SELECT DISTINCT * FROM flights) WHERE arr_delay IS NOT NULL AND cancelled = 0 AND diverted = 0 AND flight_date BETWEEN '2025-11-26' AND '2025-11-30';\n"
+  },
+  "q5": {
+    "answer": "DEN",
+    "sql": "SELECT origin, COUNT(*) AS departures FROM (SELECT DISTINCT * FROM flights) WHERE arr_delay IS NOT NULL AND flight_date BETWEEN '2025-11-26' AND '2025-11-30' GROUP BY origin ORDER BY departures DESC LIMIT 5;\n"
+  },
+  "q6": {
+    "answer": "ORD-SEA",
+    "sql": "SELECT origin || '-' || dest AS route, COUNT(*) AS n, ROUND(AVG(arr_delay),2) AS avg_delay FROM (SELECT DISTINCT * FROM flights) WHERE arr_delay IS NOT NULL AND cancelled = 0 AND diverted = 0 AND flight_date BETWEEN '2025-11-26' AND '2025-11-30' GROUP BY origin, dest HAVING COUNT(*) >= 50 ORDER BY avg_delay DESC LIMIT 5;\n"
+  }
+}

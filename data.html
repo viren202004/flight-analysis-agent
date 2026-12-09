@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flight Data Tour</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .mapwrap { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 18px; align-items: start; }
+  @media (max-width: 860px) { .mapwrap { grid-template-columns: 1fr; } }
+  .map { position: relative; }
+  .map svg { width: 100%; height: auto; display: block; }
+  .map .land { fill: var(--land); }
+  .map .borders { fill: none; stroke: var(--border); stroke-width: 1; }
+  .map .route { stroke: var(--route); stroke-width: 1; fill: none; }
+  .map .ap { fill: var(--dot); fill-opacity: .55; stroke: var(--panel); stroke-width: .6; cursor: pointer; }
+  .map .ap:hover, .map .ap.hl { fill-opacity: .9; }
+  .map .cx { fill: var(--cancel); fill-opacity: .85; pointer-events: none; }
+  .map .lab { font-size: 11px; font-weight: 700; fill: var(--ink); paint-order: stroke; stroke: var(--panel); stroke-width: 3px; pointer-events: none; }
+  .tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; font-size: 12.5px; box-shadow: 0 4px 14px rgba(0,0,0,.12); display: none; white-space: nowrap; z-index: 2; }
+  .caption { font-size: 15px; margin: 10px 0 12px; min-height: 2.6em; }
+  .side h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 6px; }
+  .side ol { margin: 0; padding: 0; list-style: none; font-size: 13px; }
+  .side li { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--line); cursor: default; }
+  .side li b { font-family: var(--mono); }
+  .side li span.c { color: var(--cancel); font-variant-numeric: tabular-nums; }
+  .side li .city { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .days { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; align-items: end; height: 150px; margin-top: 6px; }
+  .day { display: flex; flex-direction: column; justify-content: flex-end; height: 100%; cursor: pointer; border-radius: 8px; padding: 0 4px; }
+  .day.sel { background: var(--accent-soft); }
+  .day .col { background: var(--dot); opacity: .7; border-radius: 4px 4px 0 0; position: relative; }
+  .day .col i { position: absolute; left: 0; right: 0; bottom: 0; background: var(--cancel); }
+  .day .n { font-size: 12px; text-align: center; font-variant-numeric: tabular-nums; }
+  .day .d { font-size: 12px; text-align: center; color: var(--muted); padding: 2px 0 4px; }
+  .rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+  .row { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .row h3 { margin: 0; font-size: 15px; } .row p { margin: 2px 0 8px; font-size: 13px; color: var(--muted); }
+  .row dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 1px 8px; margin: 0; font-family: var(--mono); font-size: 11px; }
+  .row dt { color: var(--muted); } .row dd { margin: 0; overflow-wrap: anywhere; }
+  .row dd.blank { color: var(--warn); font-weight: 700; } .row dd.none { color: var(--muted); }
+  .row dd.hot { color: var(--accent); font-weight: 700; }
+  ul.facts { margin: 0; padding-left: 18px; font-size: 14.5px; } ul.facts li { margin: 3px 0; }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar-top">
+    <h1>Data tour: Thanksgiving 2025 flights</h1>
+    <nav class="pages"><a href="index.html">Eval runs</a><a class="cur" href="data.html">Data tour</a><a href="definitions.html">Metric definitions</a></nav>
+  </div>
+  <p>Get to know the data your analyst agent works with before you judge its answers.</p>
+</header>
+<main>
+  <section>
+    <p class="lede">Every US domestic flight scheduled from Wednesday, November 26 to Sunday, November 30, 2025, as the airlines reported it to the Department of Transportation. Students flying home for Thanksgiving were on these planes.</p>
+  </section>
+  <section class="stats" id="stats"></section>
+  <section>
+    <h2>Five days on the map</h2>
+    <div class="card">
+      <div class="seg" id="daypick"></div>
+      <p class="caption" id="caption"></p>
+      <div class="mapwrap">
+        <div class="map" id="map"><div class="tip" id="tip"></div></div>
+        <div class="side"><h3 id="side-title">Busiest airports</h3><ol id="top"></ol>
+          <div class="legend" style="margin-top:12px"><span style="--c:var(--dot)">Circle size: departures</span><span style="--c:var(--cancel)">Cancelled departures</span></div>
+          <p class="small" id="offmap"></p></div>
+      </div>
+    </div>
+  </section>
+  <section>
+    <h2>Flights each day</h2>
+    <div class="card"><div class="days" id="days"></div><div class="legend"><span style="--c:var(--dot)">Flights scheduled</span><span style="--c:var(--cancel)">Cancelled</span></div></div>
+  </section>
+  <section>
+    <h2>What one row looks like</h2>
+    <p class="small" style="margin:0 0 10px">Each row in the <code>flights</code> table is one scheduled flight. Here are five real ones. Blanks are highlighted, because how you treat them changes the numbers.</p>
+    <div class="rows" id="rows"></div>
+  </section>
+  <section>
+    <h2>Worth knowing before you count anything</h2>
+    <div class="card"><ul class="facts" id="facts"></ul></div>
+  </section>
+  <div class="next"><a href="definitions.html">Next: how the data team defines each number →</a></div>
+</main>
+<script src="common.js"></script>
+<script src="us-map.js"></script>
+<script src="guide-data.js"></script>
+<script>
+  const G = unpack(window.GUIDE), T = G.tour, M = window.USMAP;
+  const dayName = (d) => new Date(d + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  let day = -1; // -1 = all five days
+
+  document.getElementById("stats").innerHTML = [
+    [num(T.scheduled), "flights scheduled"], [num(T.days.reduce((s, d) => s + d.cancelled, 0)), "cancelled"],
+    [T.airlines, "airlines"], [T.airportCount, "airports"], [num(T.duplicates), "duplicate rows in the file"],
+  ].map(([b, s]) => `<div class="stat"><b>${b}</b><span>${s}</span></div>`).join("");
+
+  const sum = (a) => (day < 0 ? a.reduce((s, x) => s + x, 0) : a[day]);
+  const W = M.w, H = M.h;
+  const svgBase = `<path class="land" d="${M.nation}"></path><path class="borders" d="${M.borders}"></path>`;
+  const routes = T.routes.filter(([o, d]) => T.airports[o].xy && T.airports[d].xy).map(([o, d]) => {
+    const [x1, y1] = T.airports[o].xy, [x2, y2] = T.airports[d].xy, mx = (x1 + x2) / 2, my = (y1 + y2) / 2 - Math.hypot(x2 - x1, y2 - y1) * 0.18;
+    return `<path class="route" d="M${x1},${y1} Q${mx},${my} ${x2},${y2}"></path>`;
+  }).join("");
+
+  function drawMap() {
+    const list = Object.entries(T.airports).map(([code, a]) => ({ code, ...a, n: sum(a.dep), c: sum(a.canc) }));
+    const max = Math.max(...list.map((a) => a.n));
+    const r = (n) => Math.sqrt(n / max) * 26;
+    const shown = list.filter((a) => a.xy && a.n).sort((a, b) => b.n - a.n);
+    const dots = shown.map((a) => `<circle class="ap" data-code="${a.code}" cx="${a.xy[0]}" cy="${a.xy[1]}" r="${Math.max(1.6, r(a.n))}"></circle>${a.c ? `<circle class="cx" cx="${a.xy[0]}" cy="${a.xy[1]}" r="${Math.max(1.2, r(a.c))}"></circle>` : ""}`).join("");
+    const labels = shown.slice(0, 12).map((a) => `<text class="lab" x="${a.xy[0] + r(a.n) * 0.75 + 2}" y="${a.xy[1] - r(a.n) * 0.75}">${a.code}</text>`).join("");
+    const el = document.getElementById("map");
+    el.querySelector("svg")?.remove();
+    el.insertAdjacentHTML("afterbegin", `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Map of US airports sized by departures">${svgBase}${routes}${dots}${labels}</svg>`);
+    const tip = document.getElementById("tip");
+    el.querySelectorAll(".ap").forEach((c) => {
+      c.onmousemove = (e) => {
+        const a = list.find((x) => x.code === c.dataset.code), box = el.getBoundingClientRect();
+        tip.innerHTML = `<b>${a.code}</b> · ${esc(a.city)}<br>${num(a.n)} departures${a.c ? ` · <span style="color:var(--cancel)">${num(a.c)} cancelled</span>` : ""}`;
+        tip.style.display = "block";
+        tip.style.left = Math.min(e.clientX - box.left + 12, box.width - tip.offsetWidth - 4) + "px";
+        tip.style.top = e.clientY - box.top + 12 + "px";
+      };
+      c.onmouseleave = () => (tip.style.display = "none");
+    });
+    const byDep = list.slice().sort((a, b) => b.n - a.n).slice(0, 8);
+    document.getElementById("side-title").textContent = `Busiest airports, ${day < 0 ? "all five days" : dayName(T.days[day].date)}`;
+    document.getElementById("top").innerHTML = byDep.map((a) => `<li><b>${a.code}</b><span class="city">${esc(a.city)}</span><span>${num(a.n)}${a.c ? ` <span class="c">· ${num(a.c)} ✕</span>` : ""}</span></li>`).join("");
+  }
+
+  function drawDays() {
+    const max = Math.max(...T.days.map((d) => d.flights));
+    document.getElementById("days").innerHTML = T.days.map((d, i) => `<div class="day ${day === i ? "sel" : ""}" data-i="${i}">
+      <div class="n">${num(d.flights)}</div><div class="col" style="height:${(d.flights / max) * 100}px"><i style="height:${Math.max(1, (d.cancelled / max) * 100)}px"></i></div>
+      <div class="d">${dayName(d.date)}<br><span style="color:var(--cancel)">${num(d.cancelled)} cancelled</span></div></div>`).join("");
+    document.querySelectorAll(".day").forEach((el) => (el.onclick = () => pick(Number(el.dataset.i))));
+  }
+
+  function pick(i) {
+    day = i;
+    document.getElementById("daypick").innerHTML = [[-1, "All five days"], ...T.days.map((d, j) => [j, dayName(d.date)])]
+      .map(([j, l]) => `<button class="${j === day ? "sel" : ""}" data-i="${j}">${l}</button>`).join("");
+    document.querySelectorAll("#daypick button").forEach((b) => (b.onclick = () => pick(Number(b.dataset.i))));
+    document.getElementById("caption").textContent = day < 0
+      ? `${num(T.scheduled)} flights in five days. The faint lines are the 90 busiest routes. Pick a day to see how the holiday, and a Chicago snowstorm, changed the picture.`
+      : T.days[day].caption;
+    drawMap(); drawDays();
+  }
+
+  const show = (k, v) => (v === null || v === undefined || v === "" ? `<dd class="${k.endsWith("delay") ? "blank" : "none"}">(blank)</dd>` : `<dd class="${["arr_delay", "cancelled", "diverted"].includes(k) ? "hot" : ""}">${esc(v)}</dd>`);
+  document.getElementById("rows").innerHTML = T.samples.map((s) => `<div class="row"><h3>${esc(s.label)}</h3><p>${esc(s.note)}</p>
+    <dl>${Object.entries(s.row).map(([k, v]) => `<dt>${k}</dt>${show(k, v)}`).join("")}</dl></div>`).join("");
+
+  const blank = G.cards.find((c) => c.id === "blanks").visual;
+  document.getElementById("facts").innerHTML = [
+    `Delays are in minutes. A negative <code>arr_delay</code> means the flight landed early.`,
+    `<b>${num(blank.cancelled)}</b> cancelled flights have no departure or arrival delay, and <b>${num(blank.diverted)}</b> diverted flights have no arrival delay. That’s every one of the ${num(blank.blank)} blank arrival delays.`,
+    `The file has <b>${num(T.duplicates)}</b> rows that are exact copies of another row, because a batch was loaded twice. ${num(T.rows)} rows hold ${num(T.scheduled)} real flights.`,
+    `Big airlines fly far more flights than small ones, so raw counts of anything favor them.`,
+    `Some routes only had one or two flights all week, so a single very late flight can make a route look terrible.`,
+  ].map((f) => `<li>${f}</li>`).join("");
+  document.getElementById("offmap").textContent = `Not on the map: ${T.offMap.join(", ")}, in Puerto Rico, the US Virgin Islands and the Pacific territories.`;
+  pick(-1);
+</script>
+</body>
+</html>

@@ -1,0 +1,32 @@
+[
+  {
+    "id": "q1",
+    "question": "How many flights were completed on Sunday, November 30, 2025?",
+    "answerFormat": "a whole number"
+  },
+  {
+    "id": "q2",
+    "question": "What was the on-time rate for flights from November 26 to 30, 2025?",
+    "answerFormat": "a percentage, to two decimal places"
+  },
+  {
+    "id": "q3",
+    "question": "Which airline was worst for cancellations from November 26 to 30, 2025?",
+    "answerFormat": "the airline name"
+  },
+  {
+    "id": "q4",
+    "question": "What was the average arrival delay from November 26 to 30, 2025, in minutes?",
+    "answerFormat": "a number of minutes, to two decimal places"
+  },
+  {
+    "id": "q5",
+    "question": "Which airport had the most scheduled departures from November 26 to 30, 2025?",
+    "answerFormat": "the three-letter airport code"
+  },
+  {
+    "id": "q6",
+    "question": "Which route had the worst average arrival delay from November 26 to 30, 2025?",
+    "answerFormat": "the route as ORIGIN-DEST, for example JFK-LAX"
+  }
+]

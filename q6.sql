@@ -1,0 +1,1 @@
+SELECT origin || '-' || dest AS route, COUNT(*) AS n, ROUND(AVG(MAX(arr_delay, 0)),2) AS avg_delay FROM (SELECT DISTINCT * FROM flights) WHERE cancelled = 0 AND diverted = 0 AND flight_date BETWEEN '2025-11-26' AND '2025-11-30' GROUP BY origin, dest HAVING COUNT(*) >= 50 ORDER BY avg_delay DESC LIMIT 5;

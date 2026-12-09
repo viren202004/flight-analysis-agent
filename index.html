@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Analyst Agent Console</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="bar-top">
+    <h1>Analyst Agent Console</h1>
+    <nav class="pages"><a class="cur" href="index.html">Eval runs</a><a href="data.html">Data tour</a><a href="definitions.html">Metric definitions</a></nav>
+  </div>
+  <p>Every eval run, which questions regressed, and the queries behind each answer. Click a question number to see the team’s definition for it.</p>
+</header>
+<main>
+  <section>
+    <h2>Eval runs</h2>
+    <div class="runs" id="runs"></div>
+    <div class="legend"><span style="--c:var(--ok)">Correct</span><span style="--c:var(--bad)">Wrong</span><span class="ring">Regression: right in the run before, wrong now</span></div>
+  </section>
+  <section>
+    <h2 id="qs-title">Questions</h2>
+    <div id="note"></div>
+    <div id="questions"></div>
+    <div id="other"></div>
+  </section>
+  <section>
+    <h2>Reports for stakeholders</h2>
+    <div id="reports"></div>
+  </section>
+</main>
+<script src="common.js"></script>
+<script>
+  let SCORES = [], TRACE = [], REPORTS = [], selected = null; // selected: index into SCORES, or "live"
+  const qOf = (e) => (e.args && e.args.question) || null;
+  const defLink = (id, i) => `definitions.html${i !== null && i !== "live" ? `?run=${i}` : ""}#${id}`;
+
+  function previewTable(rows) {
+    if (!rows || !rows.length) return "";
+    const cols = Object.keys(rows[0]);
+    return `<table class="preview"><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr>${rows.map((r) => `<tr>${cols.map((c) => `<td>${esc(fmtCell(r[c]))}</td>`).join("")}</tr>`).join("")}</table>`;
+  }
+  function stepHtml(e) {
+    const time = e.at ? new Date(e.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
+    if (e.tool === "record_answer") return `<li class="ans"><span class="name">record_answer</span> <span class="kv">${time}</span><div class="kv">answer: <b>${esc(e.args.answer)}</b></div></li>`;
+    if (e.tool === "describe_data") return `<li><span class="name">describe_data</span> <span class="kv">${time}</span><div class="kv">${esc(Object.entries(e.result || {}).map(([k, v]) => `${k}: ${v}`).join(" · "))}</div></li>`;
+    if (e.tool === "save_report") return `<li class="rep"><span class="name">save_report</span> <span class="kv">${time}</span><div class="kv">${esc(e.title || "")}</div></li>`;
+    const sql = e.args && e.args.sql ? `<pre>${esc(e.args.sql.trim())}</pre>` : "";
+    const res = e.ok ? `<div class="kv">→ ${e.result.rows} row${e.result.rows === 1 ? "" : "s"}</div>${previewTable(e.result.preview)}` : `<div class="kv err">→ error: ${esc(e.error)}</div>`;
+    return `<li class="${e.ok ? "" : "err"}"><span class="name">${esc(e.tool)}</span> <span class="kv">${time}${e.ms ? ` · ${(e.ms / 1000).toFixed(2)}s` : ""}</span>${sql}${res}</li>`;
+  }
+  function stepsHtml(events, open, label) {
+    if (!events || !events.length) return "";
+    const n = events.filter((e) => e.tool === "run_sql").length;
+    return `<details class="steps"${open ? " open" : ""}><summary>${label || `What the agent ran · ${n} quer${n === 1 ? "y" : "ies"}`}</summary><ol class="trace">${events.map(stepHtml).join("")}</ol></details>`;
+  }
+
+  function renderRuns() {
+    const cards = SCORES.map((r, i) => {
+      const reg = r.results.filter((x) => x.regression).length, fixed = r.results.filter((x) => x.fixed).length;
+      const vs = i > 0 ? `<div class="small">${reg ? `<b class="badtext">${reg} regression${reg > 1 ? "s" : ""}</b>` : "No regressions"}${fixed ? ` · ${fixed} fixed` : ""} since “${esc(SCORES[i - 1].label)}”</div>` : `<div class="small">${r.seeded ? "The score before the update" : "First run"}</div>`;
+      return `<button class="run ${selected === i ? "sel" : ""}" data-i="${i}"><h3>${esc(r.label)}</h3><div class="small">${r.at ? new Date(r.at).toLocaleString() : "Scored before you joined"}</div>
+        <div class="big">${r.passed}/${r.total}</div><div class="bar"><i class="ok" style="width:${(100 * r.passed) / r.total}%"></i></div>
+        <div class="chips">${r.results.map((x) => `<span class="q ${x.pass ? "pass" : "fail"} ${x.regression ? "broke" : ""}" title="${esc(x.question)}">${x.id}</span>`).join("")}</div>${vs}</button>`;
+    });
+    if (TRACE.length) cards.push(`<button class="run live ${selected === "live" ? "sel" : ""}" data-i="live"><h3>Current run</h3><div class="small">Not scored yet</div>
+      <div class="big">${TRACE.filter((e) => e.tool === "run_sql").length}</div><div class="small">queries so far · ${TRACE.filter((e) => e.tool === "record_answer").length} answers recorded</div></button>`);
+    const el = document.getElementById("runs");
+    if (!cards.length) { el.innerHTML = '<div class="empty">No eval runs yet. Ask your agent to run the evals.</div>'; return; }
+    el.innerHTML = cards.join("");
+    el.querySelectorAll(".run").forEach((b) => (b.onclick = () => { selected = b.dataset.i === "live" ? "live" : Number(b.dataset.i); history.replaceState(null, "", "?run=" + b.dataset.i); render(); }));
+  }
+
+  function group(trace) {
+    const g = {}, other = [];
+    for (const e of trace || []) { const q = qOf(e); if (q) (g[q] = g[q] || []).push(e); else if (e.type !== "report") other.push(e); }
+    return { g, other };
+  }
+
+  function renderQuestions() {
+    const qs = document.getElementById("questions"), title = document.getElementById("qs-title"), note = document.getElementById("note"), other = document.getElementById("other");
+    note.innerHTML = other.innerHTML = "";
+    const known = SCORES[0] ? SCORES[0].results : [];
+    if (selected === "live") {
+      title.textContent = "Current run, question by question (not scored yet)";
+      const { g, other: rest } = group(TRACE);
+      const ids = [...new Set([...known.map((r) => r.id).filter((id) => g[id]), ...Object.keys(g)])];
+      qs.innerHTML = ids.map((id) => {
+        const k = known.find((r) => r.id === id);
+        return `<div class="qcard live"><div class="top"><span><b><a class="qid" href="${defLink(id, null)}">${esc(id)}</a></b> ${esc(k ? k.question : "")}</span></div>${stepsHtml(g[id], true)}</div>`;
+      }).join("") || '<div class="empty">The agent hasn’t started on an eval question yet.</div>';
+      other.innerHTML = rest.length ? stepsHtml(rest, true, `Other steps · ${rest.length}`) : "";
+      return;
+    }
+    const run = SCORES[selected];
+    if (!run) { qs.innerHTML = '<div class="empty">Pick a run to see its answers question by question.</div>'; return; }
+    title.textContent = `${run.label}, question by question`;
+    if (run.note) note.innerHTML = `<p class="small">${esc(run.note)}</p>`;
+    const prev = SCORES[selected - 1];
+    const { g, other: rest } = group(run.trace);
+    qs.innerHTML = run.results.map((r) => {
+      const steps = g[r.id] || [];
+      const verdict = r.regression ? `<span class="chip bad">Regression: right in “${esc(prev ? prev.label : "the run before")}”</span>`
+        : r.pass ? `<span class="chip ok">${r.fixed ? "Fixed" : "Correct"}</span>` : '<span class="chip bad">Wrong</span>';
+      const ran = steps.filter((e) => e.tool === "run_sql").map((e) => (e.args.sql || "").trim());
+      const finalSql = r.sql && !ran.includes(r.sql.trim()) ? `<details class="steps"${r.pass ? "" : " open"}><summary>SQL recorded with the answer</summary><pre>${esc(r.sql.trim())}</pre></details>` : "";
+      return `<div class="qcard ${r.pass ? "" : "fail"} ${r.regression ? "broke" : ""}" id="${r.id}">
+        <div class="top"><span><b><a class="qid" href="${defLink(r.id, selected)}">${esc(r.id)}</a></b> ${esc(r.question)}</span>${verdict}</div>
+        <div class="answers"><div><span class="small">Agent said</span><div class="val">${esc(r.got ?? "no answer")}</div></div><div><span class="small">Expected</span><div class="val">${esc(r.expected)}</div></div>
+        <a class="open" href="${defLink(r.id, selected)}">See the team’s definition →</a></div>
+        ${r.hint ? `<details class="hint"><summary>Show a hint</summary><p>${esc(r.hint)}</p></details>` : ""}
+        ${stepsHtml(steps, !r.pass && steps.length)}${finalSql}</div>`;
+    }).join("");
+    other.innerHTML = rest.length ? stepsHtml(rest, false, `Other steps in this run · ${rest.length}`) : "";
+  }
+
+  function renderReports() {
+    document.getElementById("reports").innerHTML = REPORTS.length
+      ? REPORTS.slice().reverse().map((r) => `<div class="card report"><h3>${esc(r.title)}</h3><div class="small">${new Date(r.at).toLocaleString()}</div><div class="body">${md(r.body)}</div>${r.chart ? chartSvg(r.chart) : ""}</div>`).join("")
+      : '<div class="empty">No reports yet. When your agent answers a stakeholder with save_report, it appears here.</div>';
+  }
+
+  function render() {
+    renderRuns(); renderQuestions(); renderReports();
+    if (!jumped && location.hash && SCORES.length) { const el = document.getElementById(location.hash.slice(1)); if (el) { el.scrollIntoView(); jumped = true; } }
+  }
+  let jumped = false, loadedOnce = false;
+  const q = new URLSearchParams(location.search);
+  let chosen = q.has("run");
+  if (chosen) selected = q.get("run") === "live" ? "live" : Number(q.get("run"));
+
+  // Reload the data files every two seconds. Follow the newest run unless someone picked one.
+  function follow() { if (!chosen) selected = TRACE.length ? "live" : SCORES.length ? SCORES.length - 1 : null; }
+  function poll() {
+    load("score-data.js", "SCORES", (v) => { const runs = unpack(v) || []; if (runs.length !== SCORES.length && loadedOnce) chosen = false; loadedOnce = true; SCORES = runs; follow(); render(); });
+    load("trace-data.js", "TRACE", (v) => { TRACE = v || []; if (selected === "live" && !TRACE.length) chosen = false; follow(); render(); });
+    load("reports-data.js", "REPORTS", (v) => { REPORTS = v || []; renderReports(); });
+  }
+  document.addEventListener("click", (e) => { if (e.target.closest(".run")) chosen = true; });
+  poll();
+  setInterval(poll, 2000);
+</script>
+</body>
+</html>
